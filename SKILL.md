@@ -30,11 +30,12 @@ Busca en el proyecto clases parecidas (`*VisualCheck*`, `ScreenshotRecorder`, `c
 
 Copia `templates/VisualCheck.java` al paquete del cliente, cámbiale el nombre (p. ej. `SprintVisualCheck`), el `package` y el guion de la prueba (`script`). La plantilla ya resuelve lo difícil:
 
-- Espera a la pantalla de título sin overlay de carga y crea un mundo plano en creativo con nombre único.
+- Espera a la pantalla de título sin overlay de carga (si en un `run/` nuevo sale antes la pantalla de accesibilidad de 1.21, la salta) y crea un mundo plano en creativo con nombre único.
 - Pone `pauseOnLostFocus = false`: la ventana suele estar sin foco y el juego se pausaría.
 - Cada tick fija perspectiva, FOV, yaw y pitch para que las capturas sean comparables.
-- Ejecuta comandos en el servidor integrado (`give`, `time set`, comandos del mod...).
+- Ejecuta comandos en el servidor integrado (`give`, `time set`, comandos del mod...). Se ejecutan en el origen del mundo, no donde está el jugador: para posiciones relativas a él usa `execute at @p run setblock ~ ~ ~3 ...`.
 - Pulsa teclas con `KeyBinding.setPressed` (mantener) o `KeyBinding.onKeyPressed` (pulsación suelta, p. ej. recargar con R).
+- Cuenta ticks también con una pantalla abierta (solo exige que no haya ninguna en el primer tick), así puedes capturar menús y GUIs del mod. Ábrelos desde el guion con `client.setScreen(...)`, con el comando del mod como jugador (`client.getNetworkHandler().sendChatCommand("...")`, usa los permisos del jugador) o pulsando su tecla con `KeyBinding.onKeyPressed`. Ciérralos con `client.setScreen(null)` antes de las capturas sin menú.
 - Saca capturas a `run/screenshots/<prefijo>-<tick>.png` y cierra el juego al final.
 
 El tiempo va en ticks (20 por segundo) contados desde que el jugador está en el mundo. Deja ~40 ticks al principio para que carguen chunks y lleguen los datos del servidor, y limpia el chat (`getChatHud().clear(false)`) antes de las capturas. Saca varias capturas en cada fase (al empezar, durante, justo después y un rato después): los bugs de transición solo se ven así.
@@ -100,8 +101,8 @@ Luego `grep -o "DBG.*" run.log | sed 's/\x1b\[[0-9;]*m//g'`. Imprime el estado q
 ## Problemas comunes
 
 - **No pasa nada al entrar**: el inicializador no registró la prueba (propiedad mal escrita en `build.gradle` o en el `Boolean.getBoolean`).
-- **Se queda en la pantalla de título**: hay un overlay o pantalla distinta (aviso de mods, pantalla de error). Mira el log.
+- **Se queda en la pantalla de título**: hay un overlay o pantalla distinta (aviso de mods, pantalla de error). Mira el log. En un `run/` nuevo, 1.21 abre antes `AccessibilityOnboardingScreen`; la plantilla la salta (`options.onboardAccessibility = false` y `setScreen(new TitleScreen())`). Si tu clase es antigua, añádelo.
 - **El jugador no corre**: hace falta `forwardKey` y `sprintKey` a la vez, y comida > 6 en supervivencia (en creativo no importa).
-- **Capturas negras o del menú**: la captura salió antes de entrar; cuenta los ticks solo cuando `client.player != null && client.currentScreen == null`.
+- **Capturas negras o del menú**: la captura salió antes de entrar; cuenta los ticks solo cuando `client.player != null` y sin overlay, y exige `currentScreen == null` en el primer tick.
 - **El chat tapa la imagen**: límpialo antes de capturar.
 - **Clase en archivo con otro nombre / mayúsculas**: en Windows `Foo.java` y `foo.java` son el mismo archivo para el sistema, pero no para javac. Si falla con "should be declared in a file named", renómbralo con `git mv` en dos pasos.

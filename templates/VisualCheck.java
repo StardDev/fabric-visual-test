@@ -2,6 +2,7 @@ package CHANGE.ME.client;
 
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.MinecraftClient;
+import net.minecraft.client.gui.screen.AccessibilityOnboardingScreen;
 import net.minecraft.client.gui.screen.TitleScreen;
 import net.minecraft.client.option.KeyBinding;
 import net.minecraft.client.option.Perspective;
@@ -38,6 +39,12 @@ final class VisualCheck {
     static void register() {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             if (!created) {
+                // Fresh run/ directory: 1.21 shows the accessibility onboarding before the title screen.
+                if (client.currentScreen instanceof AccessibilityOnboardingScreen) {
+                    client.options.onboardAccessibility = false;
+                    client.setScreen(new TitleScreen());
+                    return;
+                }
                 if (!(client.currentScreen instanceof TitleScreen) || client.getOverlay() != null) return;
                 created = true;
                 client.options.pauseOnLostFocus = false;
@@ -50,8 +57,10 @@ final class VisualCheck {
                                 .value().createDimensionsRegistryHolder(), client.currentScreen);
                 return;
             }
-            // Count only while actually in the world (no menu, no loading overlay).
-            if (client.player == null || client.getServer() == null || client.currentScreen != null || client.getOverlay() != null) return;
+            // Count only while actually in the world (no loading overlay). Screens are allowed after the
+            // first tick so the script can open the mod's GUIs and screenshot them.
+            if (client.player == null || client.getServer() == null || client.getOverlay() != null) return;
+            if (ticks == 0 && client.currentScreen != null) return;
 
             int t = ticks++;
             // Same camera every tick so screenshots are comparable.
@@ -93,9 +102,15 @@ final class VisualCheck {
         }
         // Hold use (aim) / attack:  client.options.useKey.setPressed(true);  client.options.attackKey.setPressed(true);
         // Single key press (e.g. a mod key bound to R):  tap(org.lwjgl.glfw.GLFW.GLFW_KEY_R);
+        // Open a screen:  client.setScreen(new MyScreen(...));  or run the mod's command as the player
+        // (player's own permissions):  client.getNetworkHandler().sendChatCommand("mymod menu");
+        // Close it before later shots:  client.setScreen(null);
     }
 
-    /** Runs a command on the integrated server as the server (permission level 4). */
+    /**
+     * Runs a command on the integrated server as the server (permission level 4). It runs at the world
+     * origin, not at the player: for relative positions use "execute at @p run setblock ~ ~ ~3 stone".
+     */
     private static void command(MinecraftClient client, String command) {
         var server = client.getServer();
         server.execute(() -> server.getCommandManager().executeWithPrefix(server.getCommandSource(), command));
