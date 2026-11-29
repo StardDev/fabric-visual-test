@@ -23,6 +23,9 @@ Ejemplo real: un arma de un mod con animaciones GeckoLib se quedaba con la pose 
 |---|---|
 | [`SKILL.md`](SKILL.md) | Las instrucciones que sigue el agente: pasos, buenas prácticas y problemas comunes |
 | [`templates/VisualCheck.java`](templates/VisualCheck.java) | Plantilla de la clase de prueba (mundo, comandos, teclas, capturas, cierre) |
+| [`templates/ClientAgent.java`](templates/ClientAgent.java) | Agente de cliente dirigido por archivo: servidor dedicado con varios clientes, cortes de conexión |
+| [`scripts/rcon.py`](scripts/rcon.py) | Comandos al servidor por RCON |
+| [`scripts/postkey.ps1`](scripts/postkey.ps1) | Teclas reales a la ventana del juego sin darle el foco (Windows) |
 | [`scripts/montage.py`](scripts/montage.py) | Junta capturas en un mosaico ordenado y con etiquetas |
 
 ## Instalar

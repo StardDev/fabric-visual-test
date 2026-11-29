@@ -13,7 +13,7 @@ El juego se maneja solo desde una clase del propio mod. No hace falta ningún pr
 - El usuario describe o enseña un bug visual: primero **reprodúcelo** con capturas, luego arréglalo y vuelve a sacar capturas para comprobarlo.
 - Hay que ver que algo llega al cliente (resource packs del servidor, sincronización de datos): las capturas y el log lo enseñan.
 
-No sirve para servidores dedicados sin cliente. Para eso basta `runServer` y leer el log, pero el servidor dedicado necesita `eula=true` en `run/eula.txt`: **no aceptes la EULA por el usuario**, pregúntale. El servidor integrado del cliente (lo que usa esta skill) no la pide.
+Para un servidor dedicado con clientes reales, mira "Servidor dedicado y varios clientes". Sin cliente basta `runServer` y leer el log. El servidor dedicado necesita `eula=true` en `run/eula.txt`: **no aceptes la EULA por el usuario**, pregúntale. El servidor integrado del cliente (lo que usa esta skill) no la pide.
 
 ## Pasos
 
@@ -98,6 +98,34 @@ Luego `grep -o "DBG.*" run.log | sed 's/\x1b\[[0-9;]*m//g'`. Imprime el estado q
 5. Compila (`gradlew build`) para confirmar que todo queda bien.
 6. Al usuario: qué reprodujiste, qué viste, qué cambiaste y cómo lo comprobaste. Si cambiaste algo en `run/config`, díselo.
 
+## Servidor dedicado y varios clientes
+
+Lo anterior usa el servidor integrado. Para redes, sincronización, permisos o reconexiones hace falta un servidor dedicado con uno o dos clientes reales. La técnica es dejar los clientes abiertos y mandarles órdenes desde fuera:
+
+1. **Runs temporales** en `loom { runs { ... } }` (quítalos al acabar), uno por proceso y cada cliente con su carpeta y su nombre:
+
+   ```groovy
+   dedServer { server(); runDir 'run'; vmArg '-Xmx1300M' }
+   guest1 { client(); runDir 'run-guest1'; vmArg '-Xmx1500M'; vmArg '-Dagent=true'; programArgs '--username', 'Uno' }
+   guest2 { client(); runDir 'run-guest2'; vmArg '-Xmx1500M'; vmArg '-Dagent=true'; programArgs '--username', 'Dos' }
+   ```
+
+   Con `splitEnvironmentSourceSets()` añade `source sourceSets.client` (o `.main` en el servidor). La EULA del servidor la acepta el usuario, no tú. Usa `server-ip=127.0.0.1`, `online-mode=false` y un puerto libre.
+2. **Agente por archivo** (`templates/ClientAgent.java`): en cada tick lee `run-guestN/cmd.txt` y ejecuta una orden por línea (`join <puerto>`, `waitworld`, `cmd ...`, `shot ...`, `look`, `click`, `cut`, `quit`, `stop`...). Escribe primero `cmd.tmp` y renómbralo, para que no lo lea a medias. Termina cada tanda con `done <número>` y espera ese número en el log: así sabes que acabó, sin `sleep` a ojo. Borra `cmd.txt` antes de arrancar.
+3. **Consola del servidor** con `scripts/rcon.py` (`enable-rcon=true`): comandos como administrador y lectura de datos (`data get entity ...`) para comprobar el resultado sin capturas.
+4. **Lanza cada proceso separado** (`nohup ... &` con su log) y comprueba con `jps -lv` que no quedan procesos viejos antes de repetir. Si uno no responde, `jstack <pid>` dice si es bloqueo, bucle o espera.
+
+### Qué probar siempre con red
+
+- **Barrido de cortes**: cierra el socket de golpe (orden `cut <ticks>`) en muchos momentos distintos de la entrada (0, 1, 2, 5, 10, 20... 150 ticks) y vuelve a entrar después de cada uno. Los fallos de limpieza y las pantallas colgadas solo salen así.
+- Expulsión, servidor matado, salir por el menú, entrar a un mundo de un jugador después, y entrar sin los recursos opcionales.
+- Dos clientes a la vez: lo que hace uno tiene que verse en la captura del otro.
+- **Los JAR finales**, no solo el código de desarrollo: cópialos a `run*/mods` y entra. Hay fallos (mixins, versión mínima del loader, rutas relativas) que ningún build ni GameTest enseña.
+
+### Teclas reales
+
+`KeyBinding.onKeyPressed` se salta el teclado: no sirve para probar combinaciones (F3 + algo) ni mods que leen el teclado directamente. En Windows, `scripts/postkey.ps1 <hwnd> <vk:scan:down|up|tap> ...` manda mensajes de teclado a la ventana del juego sin darle el foco, así que no molesta al usuario ni escribe en otra ventana. El `hwnd` lo da la orden `hwnd` del agente. Ejemplo, F3 + B: `postkey.ps1 $hwnd 72:3D:down 42:30:tap 72:3D:up`.
+
 ## Problemas comunes
 
 - **No pasa nada al entrar**: el inicializador no registró la prueba (propiedad mal escrita en `build.gradle` o en el `Boolean.getBoolean`).
@@ -106,3 +134,5 @@ Luego `grep -o "DBG.*" run.log | sed 's/\x1b\[[0-9;]*m//g'`. Imprime el estado q
 - **Capturas negras o del menú**: la captura salió antes de entrar; cuenta los ticks solo cuando `client.player != null` y sin overlay, y exige `currentScreen == null` en el primer tick.
 - **El chat tapa la imagen**: límpialo antes de capturar.
 - **Clase en archivo con otro nombre / mayúsculas**: en Windows `Foo.java` y `foo.java` son el mismo archivo para el sistema, pero no para javac. Si falla con "should be declared in a file named", renómbralo con `git mv` en dos pasos.
+- **Un cliente del agente hace cosas raras al arrancar**: quedó un `cmd.txt` de la vez anterior. Bórralo antes.
+- **La captura en tercera persona sale dentro de otro jugador**: la cámara va a 4 bloques; aleja a los demás.
