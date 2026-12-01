@@ -59,10 +59,10 @@ Así un `runClient` normal no la ejecuta.
 ### 4. Lánzala
 
 ```
-rm -f run/screenshots/<prefijo>-*.png
 timeout 580 ./gradlew runClient -PmiPrueba > <scratchpad>/run.log 2>&1
 ```
 
+- Borra antes las capturas viejas por su nombre exacto (o usa un prefijo nuevo). Si la prueba falla al arrancar, las viejas parecen un resultado bueno.
 - Se abre una ventana de Minecraft y se cierra sola (30-90 s). Ponle a la herramienta un timeout de 10 minutos; la primera vez Gradle tarda más.
 - Si no se cierra, la prueba se quedó esperando (pantalla inesperada, error). Mira el log.
 - Si el usuario está usando el PC, avísale antes de lanzarla: abre una ventana.
@@ -111,7 +111,7 @@ Lo anterior usa el servidor integrado. Para redes, sincronización, permisos o r
    ```
 
    Con `splitEnvironmentSourceSets()` añade `source sourceSets.client` (o `.main` en el servidor). La EULA del servidor la acepta el usuario, no tú. Usa `server-ip=127.0.0.1`, `online-mode=false` y un puerto libre.
-2. **Agente por archivo** (`templates/ClientAgent.java`): en cada tick lee `run-guestN/cmd.txt` y ejecuta una orden por línea (`join <puerto>`, `waitworld`, `cmd ...`, `shot ...`, `look`, `click`, `cut`, `quit`, `stop`...). Escribe primero `cmd.tmp` y renómbralo, para que no lo lea a medias. Termina cada tanda con `done <número>` y espera ese número en el log: así sabes que acabó, sin `sleep` a ojo. Borra `cmd.txt` antes de arrancar.
+2. **Agente por archivo** (`templates/ClientAgent.java`): en cada tick lee `run-guestN/cmd.txt` y ejecuta una orden por línea (`join <puerto>`, `waitworld`, `cmd ...`, `shot ...`, `look`, `click`, `mouse <x> <y>` (clic en la pantalla abierta, en coordenadas de GUI), `size`, `cut`, `quit`, `stop`...). Escribe primero `cmd.tmp` y renómbralo, para que no lo lea a medias. Termina cada tanda con `done <número>` y espera ese número en el log: así sabes que acabó, sin `sleep` a ojo. Borra `cmd.txt` antes de arrancar.
 3. **Consola del servidor** con `scripts/rcon.py` (`enable-rcon=true`): comandos como administrador y lectura de datos (`data get entity ...`) para comprobar el resultado sin capturas.
 4. **Lanza cada proceso separado** (`nohup ... &` con su log) y comprueba con `jps -lv` que no quedan procesos viejos antes de repetir. Si uno no responde, `jstack <pid>` dice si es bloqueo, bucle o espera.
 
@@ -125,6 +125,33 @@ Lo anterior usa el servidor integrado. Para redes, sincronización, permisos o r
 ### Teclas reales
 
 `KeyBinding.onKeyPressed` se salta el teclado: no sirve para probar combinaciones (F3 + algo) ni mods que leen el teclado directamente. En Windows, `scripts/postkey.ps1 <hwnd> <vk:scan:down|up|tap> ...` manda mensajes de teclado a la ventana del juego sin darle el foco, así que no molesta al usuario ni escribe en otra ventana. El `hwnd` lo da la orden `hwnd` del agente. Ejemplo, F3 + B: `postkey.ps1 $hwnd 72:3D:down 42:30:tap 72:3D:up`.
+
+## Memoria
+
+Cada Gradle, cliente y servidor es un proceso Java. En un PC con poca memoria el sistema (o el propio agente) los mata a medias, y eso no es un fallo del mod.
+
+- Mira la memoria libre antes de empezar: un cliente con su Gradle necesita unos 3 GB. Si no hay, dilo y espera; no repitas en bucle.
+- Compila primero y lanza el juego después, nunca a la vez. De uno en uno: `--max-workers=1 --priority=low`.
+- El demonio de Gradle sigue ocupando memoria al terminar, y cada proyecto con otros `org.gradle.jvmargs` abre uno nuevo. Ciérralo con `gradlew --stop` (para todos los demonios de esa versión de Gradle: si el usuario compila desde su IDE, pregúntale).
+- Pon `-Xmx` a cada cliente y servidor de prueba.
+- Si te paran la tarea, di qué llegó a terminar y qué no. No des por bueno lo que no se ejecutó.
+- En muchos mods, escribe una línea de resultado por mod (`<mod> OK` / `FAIL`) para continuar donde quedó.
+
+## Después de una limpieza o refactor
+
+Que compile no demuestra que funcione: los mixins, los `json` y lo que se busca por nombre solo fallan al ejecutar.
+
+1. `gradlew build` y los GameTests de cada mod tocado.
+2. Arranca el cliente una vez con los JAR finales y busca en el log `Mixin apply failed`, `InvalidMixinException`, `ClassNotFoundException` y `NoSuchMethodError`.
+3. Abre cada pantalla del mod y compara con una captura hecha **antes** del cambio. Sin captura previa solo puedes decir que no hay errores visibles.
+4. Comprueba que los `package` y clases de `*.mixins.json` y los entrypoints de `fabric.mod.json` siguen existiendo.
+
+## Rediseñar una interfaz
+
+1. Con una captura de referencia, saca los colores y las medidas con Pillow (recorre una columna y una fila de píxeles) y divide por la escala de GUI. A ojo no queda igual.
+2. Captura cada pantalla vacía, con datos y con datos largos. Si los datos dependen de otro jugador, rellena el estado del cliente por reflexión con una orden temporal del agente.
+3. Prueba los clics con `mouse`: que se vea bien no demuestra que responda. La ventana puede cambiar de tamaño durante la prueba: pide `size` antes de calcular coordenadas.
+4. Si un clic o una tecla no hace nada, mira primero si otra tecla (`keys`) o el estado lo explican.
 
 ## Problemas comunes
 

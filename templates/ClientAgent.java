@@ -165,6 +165,14 @@ final class ClientAgent {
 			}
 			// Un campo o método estático sin argumentos: "get paquete.Clase miembro".
 			case "get" -> log("get {} = {}", arg, member(arg));
+			// Clic izquierdo en la pantalla abierta, en coordenadas de GUI: "mouse x y".
+			case "mouse" -> {
+				String[] p = arg.split(" ");
+				double x = Double.parseDouble(p[0]), y = Double.parseDouble(p[1]);
+				log("mouse {} = {}", arg, client.currentScreen != null && client.currentScreen.mouseClicked(x, y, 0));
+				if (client.currentScreen != null) client.currentScreen.mouseReleased(x, y, 0);
+			}
+			case "size" -> log("size {}x{}", client.getWindow().getScaledWidth(), client.getWindow().getScaledHeight());
 			case "hitboxes" -> log("hitboxes {}", client.getEntityRenderDispatcher().shouldRenderHitboxes());
 			case "hwnd" -> log("hwnd {}", org.lwjgl.glfw.GLFWNativeWin32.glfwGetWin32Window(client.getWindow().getHandle()));
 			case "keys" -> log("keys {}", java.util.Arrays.stream(client.options.allKeys).map(k -> k.getTranslationKey() + "=" + k.getBoundKeyTranslationKey()).filter(k -> k.contains(arg)).toList());
